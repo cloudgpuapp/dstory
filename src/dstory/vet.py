@@ -1016,7 +1016,7 @@ _RECIPE_HEADER = re.compile(r"//\s*recipe:\s*([\w-]+)")
 _REGISTER = re.compile(r"""STORY\.register\(\s*["']([^"']+)["']""")
 
 
-def _num(v: Any) -> Optional[float]:
+def _finite(v: Any) -> Optional[float]:
     try:
         f = float(v)
     except (TypeError, ValueError):
@@ -1031,17 +1031,17 @@ def _recipe_categories(recipe: str, scene: dict[str, Any], rows: list) -> list[s
     if recipe == "waffle":
         L, V = cfg.get("label", "label"), cfg.get("value", "value")
         return [str(r[L]) for r in rows
-                if r.get(L) is not None and (_num(r.get(V)) or 0) > 0]
+                if r.get(L) is not None and (_finite(r.get(V)) or 0) > 0]
     if recipe == "bump-chart":
         if cfg.get("highlight"):
             return []          # highlighted lines share --accent by design
         S, Y = cfg.get("series", "name"), cfg.get("y", "value")
         return list(dict.fromkeys(str(r[S]) for r in rows
-                                  if r.get(S) is not None and _num(r.get(Y)) is not None))
+                                  if r.get(S) is not None and _finite(r.get(Y)) is not None))
     if recipe == "beeswarm":
         G, V = cfg.get("group", "group"), cfg.get("value", "value")
         return list(dict.fromkeys(str(r[G]) for r in rows
-                                  if r.get(G) is not None and _num(r.get(V)) is not None))
+                                  if r.get(G) is not None and _finite(r.get(V)) is not None))
     return []
 
 
