@@ -5,6 +5,8 @@ All notable changes to `dstory` are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [0.15.6] - 2026-11-29
+
 ### Fixed
 
 - The `waffle`, `bump-chart` and `beeswarm` recipes no longer give the 8th
