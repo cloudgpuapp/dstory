@@ -5,6 +5,21 @@ All notable changes to `dstory` are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- The `waffle`, `bump-chart` and `beeswarm` recipes no longer give the 8th
+  category the 1st one's color (#52). With Coal 22% and Biomass 4% in an
+  8-source waffle, the grid showed one 26-cell blue block. Past the palette's
+  7 colors, the waffle keeps the 7 largest categories and folds the rest into
+  a grey "Other"; the beeswarm does the same for groups; the bump chart, when
+  no `highlight` is set, colors the 7 best-ranked lines in the last period and
+  draws the rest thin and grey, each still labeled. Each recipe warns in the
+  console and documents the limit in its header.
+- `dstory vet` fails a scene copied from an older one of these recipes when its
+  data has more than 7 categories, naming the pairs that share a color and the
+  `dstory scene ... --from` command that re-copies the recipe (#52). The new
+  `vet.check_palette_reuse(html, data)` runs without a browser.
+
 ## [0.15.5] - 2026-11-28
 
 ### Fixed

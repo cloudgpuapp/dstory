@@ -6,6 +6,9 @@
 // Rank is computed per period from <y> (1 = highest value).
 // scene.config (all optional):
 //   { "x": "period", "series": "name", "y": "value", "highlight": ["Python"] }
+// The palette has 7 colors. Without a highlight and with more than 7 series,
+// the 7 best-ranked in the last period keep their color and the rest are
+// drawn thin and grey (each still labeled), so no two lines share a color.
 //
 // Set scene.alt in data.json — one sentence: what the chart shows and the takeaway.
 
@@ -47,11 +50,23 @@ STORY.register("__SCENE_ID__", function draw(mount, data, scene) {
     .call(s => s.select(".domain").remove())
     .selectAll("text").attr("class", "annotation");
 
-  const emphasized = s => highlight.size === 0 || highlight.has(s);
+  const MAX_COLORS = 7;   // var(--cat-1)..var(--cat-7)
   const seriesNames = [...bySeries.keys()];
-  const palette = seriesNames.map((_, i) => `var(--cat-${(i % 7) + 1})`);
+  let colored = new Set(seriesNames);
+  if (!highlight.size && seriesNames.length > MAX_COLORS) {
+    // The 7 best-ranked in the last period keep a color; the rest go grey (#52).
+    const lastRank = s => bySeries.get(s).find(d => d.x === periods[periods.length - 1])?.rank
+      ?? Infinity;
+    colored = new Set([...seriesNames].sort((a, b) => lastRank(a) - lastRank(b)
+      || seriesNames.indexOf(a) - seriesNames.indexOf(b)).slice(0, MAX_COLORS));
+    console.warn(`[bump-chart] ${seriesNames.length} series but the palette has ${MAX_COLORS} ` +
+      `colors; ${seriesNames.filter(s => !colored.has(s)).join(", ")} are drawn grey. ` +
+      `Set config.highlight to choose which series stand out.`);
+  }
+  const emphasized = s => highlight.size ? highlight.has(s) : colored.has(s);
+  const colorIndex = new Map(seriesNames.filter(s => colored.has(s)).map((s, i) => [s, i]));
   const color = s => emphasized(s)
-    ? (highlight.size ? "var(--accent)" : palette[seriesNames.indexOf(s)])
+    ? (highlight.size ? "var(--accent)" : `var(--cat-${colorIndex.get(s) + 1})`)
     : "var(--ink-faint)";
 
   const line = d3.line()
