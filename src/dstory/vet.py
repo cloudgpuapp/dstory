@@ -1009,6 +1009,74 @@ def check_vizzu_overdraw(data: dict[str, Any]) -> list[str]:
     return issues
 
 
+PALETTE_SIZE = 7   # --cat-1..--cat-7 in every theme
+_SCRIPT_BODY = re.compile(r"<script\b[^>]*>([\s\S]*?)</script>", re.I)
+_WRAPPING_PALETTE = re.compile(r"%\s*7\s*\)\s*\+\s*1")
+_RECIPE_HEADER = re.compile(r"//\s*recipe:\s*([\w-]+)")
+_REGISTER = re.compile(r"""STORY\.register\(\s*["']([^"']+)["']""")
+
+
+def _finite(v: Any) -> Optional[float]:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if f != f else f
+
+
+def _recipe_categories(recipe: str, scene: dict[str, Any], rows: list) -> list[str]:
+    """The categories a pre-0.15.6 recipe colored by index, in its order."""
+    cfg = scene.get("config") or {}
+    rows = [r for r in rows if isinstance(r, dict)]
+    if recipe == "waffle":
+        L, V = cfg.get("label", "label"), cfg.get("value", "value")
+        return [str(r[L]) for r in rows
+                if r.get(L) is not None and (_finite(r.get(V)) or 0) > 0]
+    if recipe == "bump-chart":
+        if cfg.get("highlight"):
+            return []          # highlighted lines share --accent by design
+        S, Y = cfg.get("series", "name"), cfg.get("y", "value")
+        return list(dict.fromkeys(str(r[S]) for r in rows
+                                  if r.get(S) is not None and _finite(r.get(Y)) is not None))
+    if recipe == "beeswarm":
+        G, V = cfg.get("group", "group"), cfg.get("value", "value")
+        return list(dict.fromkeys(str(r[G]) for r in rows
+                                  if r.get(G) is not None and _finite(r.get(V)) is not None))
+    return []
+
+
+def check_palette_reuse(html: str, data: dict[str, Any]) -> list[str]:
+    """Cookbook scenes copied before 0.15.6 colored category i with
+    --cat-(i % 7 + 1), so an 8th category silently took the 1st one's color
+    (#52): in a waffle the two merge into one block. The scene file is the
+    user's copy, so `dstory bundle` cannot fix it; flag it when the data has
+    more categories than the palette has colors."""
+    issues: list[str] = []
+    scenes = {s.get("id"): s for s in data.get("scenes") or [] if isinstance(s, dict)}
+    datasets = data.get("datasets") or {}
+    for body in _SCRIPT_BODY.findall(html):
+        if not _WRAPPING_PALETTE.search(body):
+            continue
+        head = _RECIPE_HEADER.search(body)
+        reg = _REGISTER.search(body)
+        if not head or not reg or reg.group(1) not in scenes:
+            continue
+        recipe, sid = head.group(1), reg.group(1)
+        rows = datasets.get(scenes[sid].get("dataset")) or []
+        cats = _recipe_categories(recipe, scenes[sid], rows if isinstance(rows, list) else [])
+        if len(cats) <= PALETTE_SIZE:
+            continue
+        pairs = [f"{cats[i - PALETTE_SIZE]} and {cats[i]}" for i in range(PALETTE_SIZE, len(cats))]
+        issues.append(
+            f"Scene {sid!r} ({recipe}) has {len(cats)} categories but the palette has "
+            f"{PALETTE_SIZE} colors, so {'; '.join(pairs[:3])}{' …' if len(pairs) > 3 else ''} "
+            "share a color and a reader cannot tell them apart. Re-copy the recipe with "
+            f"`dstory scene <project> {sid} --from {recipe}` (dstory 0.15.6 or later gives "
+            "extra categories a grey \"Other\"), or cut the data to "
+            f"{PALETTE_SIZE} categories.")
+    return issues
+
+
 def check_editorial(html: str, data: dict[str, Any]) -> Dimension:
     r = Dimension("Editorial integrity")
     # Scan the static HTML and the text the runtime renders from data.json.
@@ -1737,6 +1805,8 @@ def vet(
     fidelity  = check_data_fidelity(html_text, data_obj)
     check_bundle_matches_data(fidelity, html_text, data_obj)
     for issue in check_vizzu_overdraw(data_obj):
+        fidelity.fail(issue)
+    for issue in check_palette_reuse(html_text, data_obj):
         fidelity.fail(issue)
     editorial = check_editorial(html_text, data_obj)
     a11y      = check_static_a11y(html_text, data_obj)

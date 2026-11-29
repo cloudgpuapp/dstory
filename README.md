@@ -217,6 +217,10 @@ dstory scene my-story scene-growth --from line-reveal # copy one in, wired and r
 A recipe is source code dropped into *your* project — edit it freely, it's
 yours. Each documents its dataset columns and `scene.config` options in the
 file header. All are theme-token driven and respect `prefers-reduced-motion`.
+Every theme has 7 categorical colors; past 7 categories the waffle and
+beeswarm fold the smallest into a grey "Other" and the bump chart greys the
+lowest-ranked lines, so no two categories share a color (`dstory vet` fails a
+scene copied from an older recipe that would).
 There is still no `BarChart()` API and never will be: recipes are starting
 points, not abstractions.
 

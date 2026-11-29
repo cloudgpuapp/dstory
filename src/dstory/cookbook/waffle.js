@@ -5,6 +5,9 @@
 // Dataset rows: { "<label>": "Renewables", "<value>": 34 }   (values are shares; any units)
 // scene.config (all optional):
 //   { "label": "label", "value": "value" }
+// The palette has 7 colors. With more than 7 categories, the 7 largest keep
+// their color and the rest are folded into one grey "Other" cell block, so no
+// two categories ever share a color.
 //
 // Set scene.alt in data.json — one sentence: what the chart shows and the takeaway.
 
@@ -13,10 +16,24 @@ STORY.register("__SCENE_ID__", function draw(mount, data, scene) {
   const L = cfg.label || "label", V = cfg.value || "value";
   const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const rows = (data.datasets?.[scene.dataset] || [])
+  const MAX_COLORS = 7;   // var(--cat-1)..var(--cat-7)
+  let rows = (data.datasets?.[scene.dataset] || [])
     .map(d => ({ label: d[L], value: +d[V] }))
     .filter(d => d.label != null && !isNaN(d.value) && d.value > 0);
   if (!rows.length) { console.warn("[waffle] empty dataset:", scene.dataset); return null; }
+  if (rows.length > MAX_COLORS) {
+    // Keep the 7 largest (in data order) and fold the rest, plus any row
+    // already called "Other", into one grey "Other" (#52).
+    const isOther = d => String(d.label).trim().toLowerCase() === "other";
+    const keep = new Set(rows.filter(d => !isOther(d))
+      .map((d, i) => ({ d, i })).sort((a, b) => b.d.value - a.d.value || a.i - b.i)
+      .slice(0, MAX_COLORS).map(({ d }) => d));
+    const folded = rows.filter(d => !keep.has(d));
+    console.warn(`[waffle] ${rows.length} categories but the palette has ${MAX_COLORS} colors; ` +
+      `folded ${folded.map(d => d.label).join(", ")} into "Other".`);
+    rows = rows.filter(d => keep.has(d))
+      .concat([{ label: "Other", value: d3.sum(folded, d => d.value), other: true }]);
+  }
 
   // Largest-remainder apportionment of 100 cells.
   const total = d3.sum(rows, d => d.value);
@@ -42,7 +59,7 @@ STORY.register("__SCENE_ID__", function draw(mount, data, scene) {
   // One flat list of 100 cells, category index per cell (fills bottom-up).
   const flat = [];
   cells.forEach((n, ci) => { for (let k = 0; k < n; k++) flat.push(ci); });
-  const palette = rows.map((_, i) => `var(--cat-${(i % 7) + 1})`);
+  const palette = rows.map((d, i) => d.other ? "var(--ink-faint)" : `var(--cat-${i + 1})`);
 
   g.selectAll("rect.cell").data(flat).join("rect").attr("class", "cell")
     .attr("x", (_, i) => (i % grid) * (cell + gap))

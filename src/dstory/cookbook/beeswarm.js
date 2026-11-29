@@ -7,6 +7,8 @@
 //   { "value": "value", "label": "label", "group": "group",
 //     "radius": 5, "format": ",", "axis_label": "Life expectancy (years)",
 //     "annotate": ["Norway", "Chad"] }
+// The palette has 7 colors. With more than 7 groups, the 7 largest keep their
+// color and the rest are drawn grey as "Other", so no two groups share a color.
 //
 // Set scene.alt in data.json — one sentence: what the chart shows and the takeaway.
 
@@ -34,9 +36,23 @@ STORY.register("__SCENE_ID__", function draw(mount, data, scene) {
   const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
 
   const x = d3.scaleLinear().domain(d3.extent(rows, d => d.value)).nice().range([0, w]);
-  const groups = [...new Set(rows.map(d => d.group).filter(v => v != null))];
-  const palette = groups.map((_, i) => `var(--cat-${(i % 7) + 1})`);
-  const color = d => groups.length ? palette[groups.indexOf(d.group)] : "var(--accent)";
+  const MAX_COLORS = 7;   // var(--cat-1)..var(--cat-7)
+  let groups = [...new Set(rows.map(d => d.group).filter(v => v != null))];
+  let otherGroups = new Set();
+  if (groups.length > MAX_COLORS) {
+    // The 7 largest groups keep a color (in data order); the rest are "Other" (#52).
+    const size = d3.rollup(rows, v => v.length, d => d.group);
+    const keep = new Set([...groups].sort((a, b) => size.get(b) - size.get(a)
+      || groups.indexOf(a) - groups.indexOf(b)).slice(0, MAX_COLORS));
+    otherGroups = new Set(groups.filter(grp => !keep.has(grp)));
+    console.warn(`[beeswarm] ${groups.length} groups but the palette has ${MAX_COLORS} colors; ` +
+      `${[...otherGroups].join(", ")} are drawn grey as "Other".`);
+    groups = groups.filter(grp => keep.has(grp));
+  }
+  const palette = groups.map((_, i) => `var(--cat-${i + 1})`);
+  const color = d => !groups.length ? "var(--accent)"
+    : otherGroups.has(d.group) || d.group == null ? "var(--ink-faint)"
+    : palette[groups.indexOf(d.group)];
 
   // Deterministic layout: run the simulation to completion before drawing.
   const sim = d3.forceSimulation(rows)
@@ -73,11 +89,13 @@ STORY.register("__SCENE_ID__", function draw(mount, data, scene) {
     .text(d => `${d.label} ${fmt(d.value)}`);
 
   // Group legend (only when grouped)
-  if (groups.length > 1) {
+  const legend = groups.map((grp, i) => [grp, palette[i]]);
+  if (otherGroups.size) legend.push(["Other", "var(--ink-faint)"]);
+  if (legend.length > 1) {
     const lg = g.append("g").attr("transform", `translate(0,-24)`);
     let cx = 0;
-    groups.forEach((grp, i) => {
-      lg.append("circle").attr("cx", cx + 5).attr("cy", 0).attr("r", 5).attr("fill", palette[i]);
+    legend.forEach(([grp, fill]) => {
+      lg.append("circle").attr("cx", cx + 5).attr("cy", 0).attr("r", 5).attr("fill", fill);
       const t = lg.append("text").attr("class", "annotation")
         .attr("x", cx + 14).attr("dy", "0.32em").text(grp);
       cx += 22 + (t.node().getComputedTextLength ? t.node().getComputedTextLength() : grp.length * 7) + 14;

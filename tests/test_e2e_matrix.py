@@ -364,3 +364,74 @@ def test_vet_flags_a_scene_that_shrinks_to_its_headline(tmp_path):
     renders = next(d for d in rep.dimensions if d.name.startswith("Renders"))
     assert any("1440x900" in i and "s-simple" in i and "shrink to fit" in i
                for i in renders.issues), renders.issues
+
+
+MIX8 = [{"label": s, "value": v} for s, v in (("Coal", 22), ("Gas", 20), ("Nuclear", 18),
+        ("Hydro", 12), ("Wind", 10), ("Solar", 9), ("Oil", 5), ("Biomass", 4))]
+RANKS8 = [{"year": y, "series": s, "value": v + 3 * i * (y == "2024")}
+          for i, s in enumerate("ABCDEFGH") for y, v in (("2020", 80 - 10 * i), ("2024", 80 - 10 * i))]
+SWARM8 = [{"label": f"{g}{k}", "value": 10 * i + k, "group": g}
+          for i, g in enumerate(("N", "S", "E", "W", "NE", "NW", "SE", "SW")) for k in range(3)]
+
+
+@pytest.fixture(scope="module")
+def eight_categories(tmp_path_factory):
+    """#52: waffle, bump-chart and beeswarm colored by i % 7, so the 8th
+    category took the 1st one's color (Coal and Biomass: one blue block)."""
+    scenes = [
+        {"id": "s-waffle", "kind": "simple", "dataset": "mix", "headline": "Coal leads",
+         "alt": "Waffle of eight sources.", "source_line": "Test data"},
+        {"id": "s-bump", "kind": "simple", "dataset": "ranks", "headline": "Ranks held",
+         "alt": "Bump chart of eight series.", "source_line": "Test data",
+         "config": {"x": "year", "series": "series", "y": "value"}},
+        {"id": "s-swarm", "kind": "simple", "dataset": "swarm", "headline": "Eight regions",
+         "alt": "Beeswarm of eight groups.", "source_line": "Test data"},
+    ]
+    js = {"s-waffle": recipe_js("waffle", "s-waffle"), "s-bump": recipe_js("bump-chart", "s-bump"),
+          "s-swarm": recipe_js("beeswarm", "s-swarm"), "s-custom": JS["s-custom"]}
+    out = {}
+    for extras in (True, False):
+        story = {"meta": dict(META, mode="scroll"), "scenes": scenes + [SCENES[5]],
+                 "datasets": {"mix": MIX8, "ranks": RANKS8, "swarm": SWARM8}}
+        d = tmp_path_factory.mktemp(f"eight-{extras}")
+        out[extras] = build(story, d / "p", scenes=js, vendor=True, a11y_extras=extras,
+                            check_claims=False).html
+    return out
+
+
+@pytest.mark.parametrize("extras", [True, False], ids=["extras", "plain"])
+def test_no_two_categories_share_a_color(pw, eight_categories, extras):
+    page, errors = _open(pw, eight_categories[extras])
+    for sel in ("#s-waffle rect.cell", "#s-bump svg path", "#s-swarm circle.bee"):
+        page.wait_for_selector(sel, state="attached", timeout=15000)
+    page.wait_for_timeout(1500)               # let the entry transitions finish
+    got = page.evaluate("""(() => {
+      const fill = e => getComputedStyle(e).fill, faint = (() => {
+        const p = document.createElement('i'); p.style.color = 'var(--ink-faint)';
+        document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; })();
+      const count = els => els.reduce((m, e) => (m[fill(e)] = (m[fill(e)] || 0) + 1, m), {});
+      const legend = [...document.querySelectorAll('#s-waffle g.item')].map(g =>
+        [fill(g.querySelector('rect')), g.textContent]);
+      const lines = [...document.querySelectorAll('#s-bump path[fill="none"]')]
+        .map(p => getComputedStyle(p).stroke);
+      const swarm = [...document.querySelectorAll('#s-swarm g > circle:not(.bee)')].map(fill);
+      return {faint, cells: count([...document.querySelectorAll('#s-waffle rect.cell')]),
+              legend, lines, swarm};
+    })()""")
+    faint = got["faint"]
+    # Waffle: the 7 largest keep a color, Biomass goes into a grey "Other".
+    assert len(got["cells"]) == 8, got["cells"]
+    assert max(got["cells"].values()) == 22, got["cells"]       # Coal is no longer 26
+    assert got["cells"][faint] == 4, got["cells"]
+    swatches = [c for c, _ in got["legend"]]
+    assert len(set(swatches)) == len(swatches) == 8, got["legend"]
+    assert got["legend"][-1] == [faint, "Other — 4%"], got["legend"]
+    # Bump: 7 colored lines, all different; H (ranked last) is grey.
+    colored = [c for c in got["lines"] if c != faint]
+    assert len(colored) == len(set(colored)) == 7, got["lines"]
+    assert got["lines"][-1] == faint, got["lines"]
+    # Beeswarm: 7 group colors plus a grey "Other" in the legend.
+    assert len(got["swarm"]) == len(set(got["swarm"])) == 8, got["swarm"]
+    assert got["swarm"][-1] == faint, got["swarm"]
+    assert not errors, errors
+    page.close()
