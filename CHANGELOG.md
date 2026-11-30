@@ -5,6 +5,17 @@ All notable changes to `dstory` are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- `compute_claim(kind="pp")` writes "held steady, a 0-point change" when a
+  percentage-point change rounds to 0, as the ratio and percent paths and
+  `draft()` already did (#53). It used to write "rose 0 percentage points", or
+  "fell 0" for -0.02.
+- The claim drift check fails a direction verb on a 0-point change ("rose 0
+  points") in a pp claim's text or in scene prose (#53), and reads a
+  hyphenated "N-point" in claim text. For percents, "increased by 0.0%" (what
+  `style="percent"` still writes) gets a note, not a failure.
+
 ## [0.15.6] - 2026-11-29
 
 ### Fixed
