@@ -162,7 +162,7 @@ def _num(s: str) -> float:
 
 _PCT_UNIT = r"(?:%|per\s?cent\b|pct\b)"   # "30%", "30 percent", "30 per cent", "30 pct"
 _PCT_RE = re.compile(rf"(?:\b({_DIRECTION})\w*\s+(?:by\s+)?)?({_NUMBER})\s*{_PCT_UNIT}", re.I)
-_POINTS_RE = re.compile(rf"(?:\b({_DIRECTION})\w*\s+(?:by\s+)?)?({_NUMBER})\s*"
+_POINTS_RE = re.compile(rf"(?:\b({_DIRECTION})\w*\s+(?:by\s+)?)?({_NUMBER})(?:\s*|-)"
                         r"(?:percentage[- ]points?|points?|pp)\b", re.I)
 _FOLD_RE = re.compile(rf"\b({_NUMBER})[- ]?fold\b", re.I)
 
@@ -588,6 +588,9 @@ def check_data_fidelity(html: str, data: dict[str, Any]) -> Dimension:
             stated = _signed(direction, stated)
             # Without an explicit direction word, compare magnitudes only.
             got = actual_pct if direction else abs(actual_pct)
+            if direction and stated == 0:
+                r.note(f"Claim {cid!r} says \"{m.group(0).strip()}\": a direction with no "
+                       "change reads oddly; \"held steady\" is clearer.")
             if abs(got - stated) > PCT_TOLERANCE_PP:
                 r.fail(f"Claim {cid!r}: prose says {m.group(0).strip()}, derived value is "
                        f"{actual_pct:+.2f}% (tolerance {PCT_TOLERANCE_PP}pp).")
@@ -926,6 +929,10 @@ def _check_scene_prose_against_claims(r: "Dimension", data: dict[str, Any],
                     else "include no percentage-point claim")
             for m in _SCENE_POINTS_RE.finditer(prose):
                 stated, tol = _stated_change(m)
+                if stated == 0:
+                    r.fail(f"Scene {sid!r} says \"{m.group(0).strip()}\", a direction with no "
+                           "change (#53). Write \"held steady\".")
+                    continue
                 if not any(abs(p - stated) <= tol for p in points):
                     drift(m.group(0), mine, have)
 
@@ -944,6 +951,11 @@ def _check_points_claim(r: "Dimension", cid: str, text: str, value: Optional[flo
         r.note(f"Claim {cid!r} (unit 'pp') states no 'N points' figure to check.")
         return
     direction, stated = m.group(1), _num(m.group(2))
+    if direction and stated == 0:
+        r.fail(f"Claim {cid!r}: prose says \"{m.group(0).strip()}\", a direction with no "
+               "change. Write \"held steady\" (compute_claim does), or state the change "
+               "to more decimals.")
+        return
     got = value if direction else abs(value)
     if abs(got - _signed(direction, stated)) > PCT_TOLERANCE_PP:
         r.fail(f"Claim {cid!r}: prose says {m.group(0).strip()}, value is "

@@ -226,7 +226,8 @@ def derive_claim_text(value: float, *, kind: str = "auto", style: str = "auto") 
              by 240.0%").
     - pct:   "doubled"/... when 1 + pct/100 is inside a window, otherwise
              "increased by N%" / "decreased by N%".
-    - pp:    "rose N percentage points" / "fell N percentage points".
+    - pp:    "rose N percentage points" / "fell N percentage points", and
+             "held steady, a 0-point change" when N rounds to 0.
     - style: "auto" (default) writes 5.5x or more as "rose 12-fold" and a
              change under 0.05% as "held steady, a 0% change", matching
              draft(); "percent" always writes "increased/decreased by N%".
@@ -240,6 +241,8 @@ def derive_claim_text(value: float, *, kind: str = "auto", style: str = "auto") 
     unit = _resolve_unit(value, kind)
     if unit == "pp":
         pts = f"{abs(value):.1f}".removesuffix(".0")
+        if pts == "0":
+            return "held steady, a 0-point change"     # not "rose 0 points" (#53)
         noun = "point" if pts == "1" else "points"
         return f"{'rose' if value >= 0 else 'fell'} {pts} percentage {noun}"
     if unit in ("ratio", "pct"):
