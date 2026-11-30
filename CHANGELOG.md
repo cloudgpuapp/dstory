@@ -5,6 +5,8 @@ All notable changes to `dstory` are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [0.15.7] - 2026-11-30
+
 ### Fixed
 
 - `compute_claim(kind="pp")` writes "held steady, a 0-point change" when a
