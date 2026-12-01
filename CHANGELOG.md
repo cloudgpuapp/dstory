@@ -5,6 +5,8 @@ All notable changes to `dstory` are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [0.15.8] - 2026-12-01
+
 ### Fixed
 
 - In scroll mode, a click or tap on **▶ Listen** or the **Data** summary of a
