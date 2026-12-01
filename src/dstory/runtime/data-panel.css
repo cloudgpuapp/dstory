@@ -67,6 +67,10 @@
 .scene-data__all { display: block; margin-top: 0.6rem; }
 .scene--scrolly > .scene-tools, .scene--pinned > .scene-tools { grid-column: 1 / -1; }
 .scene--pinned > .scene-tools { padding: 0 1.5rem; }
+/* After a sticky-chart scene (#54): out of the sticky track, so a click
+   or tap reaches it. Aligned with the scene's own column. */
+.scene-tools--after { box-sizing: border-box; max-width: 80rem; margin: 0.75rem auto 0; }
+.scene-tools--after-pinned { max-width: 56rem; padding: 0 1.5rem; }
 
 /* Slides: a small "Data" tab in the slide's corner; open, it floats above
    the chart. Press "t" to toggle it. */

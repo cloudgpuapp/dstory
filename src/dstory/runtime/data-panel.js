@@ -162,6 +162,7 @@
 
   // One row of reader tools per scene ("Listen", "Data"), placed under the
   // chart. Shared with the explorer's Listen button (explorer.js).
+  const STICKY = new Set(["scrolly", "vizzu", "pinned"]);
   function toolsFor(scene, section) {
     const sel = `[data-scene-tools="${CSS.escape(scene.id)}"]`;
     const found = document.querySelector(sel);
@@ -172,7 +173,14 @@
     const tools = h("div", { class: "scene-tools", "data-scene-tools": scene.id });
     // In slides mode a click anywhere advances the deck; the tools are not "anywhere".
     tools.addEventListener("click", e => e.stopPropagation());
+    // A sticky chart (scrolly, vizzu, pinned) stays pinned to the bottom of
+    // its section, so a row inside the section sits under the chart and
+    // pointer input never reaches it (#54). In scroll mode it goes after.
     if (scene.kind === "custom") section.after(tools);
+    else if (!slides() && STICKY.has(scene.kind)) {
+      tools.classList.add("scene-tools--after", `scene-tools--after-${scene.kind}`);
+      section.after(tools);
+    }
     else {
       const inner = scene.kind === "bleed" ? section.querySelector(".scene__bleedinner") : null;
       (inner || section).append(tools);

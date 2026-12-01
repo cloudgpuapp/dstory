@@ -1517,6 +1517,74 @@ LISTEN_AUDIT_JS = r"""
 })()
 """
 
+# Reader tools must take a real pointer, not just a JS .click(): a sticky
+# chart drawn over the "Listen" / "Data" row swallowed every click and tap
+# while the keyboard still worked (#54). POINTER_TARGETS_JS lists the
+# controls; for each, the vetter scrolls it to mid-screen, arms
+# POINTER_ARM_JS, clicks its centre with the mouse and reads where the click
+# landed. The armed listener stops the click, so nothing opens or plays.
+POINTER_TARGETS_JS = r"""
+(() => {
+  if (document.body.classList.contains('story-mode--slides')) return null;
+  const out = [];
+  for (const t of document.querySelectorAll('[data-scene-tools]')) {
+    const sid = t.getAttribute('data-scene-tools'), q = `[data-scene-tools="${CSS.escape(sid)}"]`;
+    if (t.querySelector('[data-listen]')) out.push([sid, 'Listen', `${q} [data-listen]`]);
+    if (t.querySelector('.scene-data > summary')) out.push([sid, 'Data', `${q} .scene-data > summary`]);
+  }
+  return out;
+})()
+"""
+POINTER_ARM_JS = r"""
+async (sel) => {
+  const el = document.querySelector(sel);
+  if (!el) return null;
+  el.scrollIntoView({ block: 'center', inline: 'nearest' });
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))));
+  window.__dstoryPointerHit = null;
+  window.__dstoryPointerStop = e => {
+    window.__dstoryPointerHit = e.target;
+    e.preventDefault(); e.stopImmediatePropagation();
+  };
+  window.addEventListener('click', window.__dstoryPointerStop, true);
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2,
+           visible: r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight };
+}
+"""
+POINTER_READ_JS = r"""
+(sel) => {
+  window.removeEventListener('click', window.__dstoryPointerStop, true);
+  const el = document.querySelector(sel), hit = window.__dstoryPointerHit;
+  window.__dstoryPointerHit = window.__dstoryPointerStop = null;
+  return !!(el && hit && el.contains(hit));
+}
+"""
+
+
+def _pointer_audit(page) -> list[tuple[str, str]]:
+    """(scene id, control) for each reader tool a mouse click does not reach."""
+    targets = page.evaluate(POINTER_TARGETS_JS)
+    missed: list[tuple[str, str]] = []
+    for sid, what, sel in targets or []:
+        try:
+            at = page.evaluate(POINTER_ARM_JS, sel)
+            if not at or not at["visible"]:
+                page.evaluate(POINTER_READ_JS, sel)
+                continue
+            page.mouse.click(at["x"], at["y"])
+            if not page.evaluate(POINTER_READ_JS, sel):
+                missed.append((sid, what))
+        except Exception:
+            try:
+                page.evaluate(POINTER_READ_JS, sel)
+            except Exception:
+                pass
+    if targets:
+        page.evaluate("window.scrollTo(0, 0)")
+    return missed
+
+
 # "[recipe] empty dataset: x", or "[recipe] 6 rows in dataset x, none with ..."
 # when every row was dropped because a column did not parse (#43).
 _EMPTY_DATASET_WARNING = re.compile(r"^\[[\w-]+\] (?:empty dataset|\d+ rows in dataset)")
@@ -1677,6 +1745,16 @@ def run_browser_checks(html_abs: Path, out_dir: Path) -> tuple[Dimension, Dimens
                     extra_notes.append(f"Listen check skipped — {e}")
                 for issue in listen_issues or []:
                     extras.append(f"Listen: {issue}")
+                try:
+                    missed = _pointer_audit(page)
+                except Exception as e:
+                    missed = []
+                    extra_notes.append(f"pointer check skipped — {e}")
+                for sid, what in missed:
+                    extras.append(f"{sid}: a click or tap on its \"{what}\" control does not "
+                                  "reach it (the chart is drawn over it). Re-run `dstory bundle` "
+                                  "with dstory 0.15.8 or later; if custom CSS positions the "
+                                  "chart, keep it off the Listen/Data row.")
 
             if facts["imgsWithoutAlt"] > 0:
                 extras.append(f"viewport {w}x{h}: {facts['imgsWithoutAlt']} <img> without alt text.")

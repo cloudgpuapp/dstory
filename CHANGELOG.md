@@ -5,6 +5,16 @@ All notable changes to `dstory` are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- In scroll mode, a click or tap on **▶ Listen** or the **Data** summary of a
+  `scrolly`, `vizzu` or `pinned` scene did nothing: the row sat inside the
+  scene, under its sticky chart, and only the keyboard reached it (#54). The
+  row now sits just after those scenes. Re-run `dstory bundle` to pick it up.
+  `simple` scenes and slides mode are unchanged.
+- `dstory vet` clicks every Listen and Data control with a real mouse at its
+  on-screen position and fails the story when the click lands elsewhere (#54).
+
 ## [0.15.7] - 2026-11-30
 
 ### Fixed
