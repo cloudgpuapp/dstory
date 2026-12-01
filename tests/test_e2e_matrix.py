@@ -435,3 +435,75 @@ def test_no_two_categories_share_a_color(pw, eight_categories, extras):
     assert got["swarm"][-1] == faint, got["swarm"]
     assert not errors, errors
     page.close()
+
+
+# #54: in scroll mode the sticky chart of a scrolly, vizzu or pinned scene
+# stayed pinned over the "Listen" / "Data" row, so a click or tap never
+# reached them (the keyboard did). Real mouse and touch input, every width.
+TOOLS_SCENES = [
+    {"id": "t-scrolly", "kind": "scrolly", "dataset": "bars", "headline": "Coal alone shrank",
+     "alt": "Bars: Solar 31, Wind 18, Coal -12.", "source_line": "Test data",
+     "config": {"label": "label", "y": "value"},
+     "steps": [{"headline": "Solar grew most."}, {"headline": "Coal fell."},
+               {"headline": "Wind held."}]},
+    {"id": "t-pinned", "kind": "pinned", "dataset": "bars", "headline": "One object, pinned",
+     "alt": "Bars: Solar 31, Wind 18, Coal -12.", "source_line": "Test data"},
+    {"id": "t-simple", "kind": "simple", "dataset": "line", "headline": "Output tripled",
+     "alt": "Line rising from 5 to 15.", "source_line": "Test data"},
+]
+TOOLS_JS = {
+    "t-scrolly": recipe_js("bar-steps", "t-scrolly"),
+    "t-pinned": PAINT % ("t-pinned", "pinned", "return { onProgress(p) { box.dataset.p = p; } };"),
+    "t-simple": recipe_js("line-reveal", "t-simple"),
+}
+
+
+@pytest.fixture(scope="module")
+def tools_story(tmp_path_factory):
+    story = {"meta": dict(META, mode="scroll"), "scenes": TOOLS_SCENES,
+             "datasets": {"bars": BARS, "line": LINE}}
+    d = tmp_path_factory.mktemp("tools")
+    return build(story, d / "p", scenes=TOOLS_JS, vendor=True, check_claims=False).html
+
+
+def _settle_at(page, sel):
+    page.evaluate("s => document.querySelector(s).scrollIntoView({block: 'center'})", sel)
+    page.wait_for_timeout(250)
+    box = page.locator(sel).bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+@pytest.mark.parametrize("w,h", [(1440, 900), (768, 1024), (390, 844)])
+def test_listen_and_data_take_a_real_click_on_every_kind(pw, tools_story, w, h):
+    page = pw.new_page(viewport={"width": w, "height": h})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(tools_story.as_uri(), wait_until="load")
+    for s in TOOLS_SCENES:
+        page.wait_for_selector(f'[data-scene-tools="{s["id"]}"] .scene-data > summary',
+                               state="attached", timeout=15000)
+        summary = f'[data-scene-tools="{s["id"]}"] .scene-data > summary'
+        page.mouse.click(*_settle_at(page, summary))
+        assert page.locator(f'[data-scene-tools="{s["id"]}"] details.scene-data').evaluate(
+            "d => d.open"), (s["id"], w)
+        page.mouse.click(*_settle_at(page, summary))           # and closes again
+        listen = f'[data-listen="{s["id"]}"]'
+        page.mouse.click(*_settle_at(page, listen))
+        assert page.locator(listen).get_attribute("aria-pressed") == "true", (s["id"], w)
+        page.mouse.click(*_settle_at(page, listen))
+        assert page.locator(listen).get_attribute("aria-pressed") == "false", (s["id"], w)
+    assert not errors, errors
+    page.close()
+
+
+def test_a_tap_opens_the_data_panel_on_a_phone(pw, tools_story):
+    ctx = pw.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page = ctx.new_page()
+    page.goto(tools_story.as_uri(), wait_until="load")
+    for sid in ("t-scrolly", "t-pinned"):
+        summary = f'[data-scene-tools="{sid}"] .scene-data > summary'
+        page.wait_for_selector(summary, state="attached", timeout=15000)
+        page.touchscreen.tap(*_settle_at(page, summary))
+        assert page.locator(f'[data-scene-tools="{sid}"] details.scene-data').evaluate(
+            "d => d.open"), sid
+    ctx.close()

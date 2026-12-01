@@ -517,7 +517,9 @@ value (two octaves, the lowest value to the highest) and panning left to right
 as the series goes on. A chart with several series plays them one after
 another, each announced first ("West, 6 points, from 100 to 171, rising"),
 both to screen readers and on screen. With a chart focused, `L` plays just the
-series you're on, and `Esc` stops.
+series you're on, and `Esc` stops. In scroll mode, a scrolly, Vizzu or pinned
+scene puts this row just after the scene, below its sticky chart, so a click or
+tap always reaches it; the vetter clicks each one with a real pointer.
 
 It is plain Web Audio inside the HTML file, with no library and no network.
 Nothing plays until a reader asks. A scatter plays along its x axis; a chart
